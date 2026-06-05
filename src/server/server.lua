@@ -1,85 +1,47 @@
 local arvoreCooldown = {}
 local coletando = {}
-
-local arvores = {
-    {-701.758, 983.496, 12.381},
-    {-675.517, 998.419, 12.133},
-    {-667.147, 1001.719, 12.126},
-    {-657.642, 997.445, 12.133}
-}
+local markerEmprego = exports[Config.Exports.Markers]:createMarker( "job", Config.MarkerEmprego.pos, 0)
+local markersArvores = {}
+local inventory = exports[Config.Exports.Inventory]
 
 local function notify(player, mensagem, tipo)
-    exports["[HS]Notify_System"]:notify(player, mensagem, tipo)
+    exports[Config.Exports.Notify]:notify(player, mensagem, tipo)
 end
 
-local markerEmprego = createMarker( -695.435, 970.780, 11, "cylinder", 1.5, 255, 165, 0, 150)
+local pedVenda = createPed(Config.PedVenda.skin, Config.PedVenda.pos.x, Config.PedVenda.pos.y, Config.PedVenda.pos.z, Config.PedVenda.rot)
+
+setElementFrozen(pedVenda, true)
+setPedAnimation(pedVenda, false)
 
 addEventHandler("onMarkerHit", markerEmprego,
-    function(player, dim)
-
-        if getElementType(player) ~= "player" or not dim then
+    function(player)
+        if getElementType(player) ~= "player" then
             return
         end
-
-        triggerClientEvent(player, "Laraja:abrirPainel", resourceRoot)
+        local trabalhando = getElementData(player, "Emprego") == "Coletador"
+        triggerClientEvent(player, "Laranja:abrirPainel", player, trabalhando)
     end
 )
 
-addEventHandler("onMarkerLeave", markerEmprego,
-    function(player, dim)
-
-        if getElementType(player) ~= "player" or not dim then
-            return
-        end
-
-        triggerClientEvent(player, "Laraja:fecharPainel", resourceRoot)
-    end
-)
-
-for id, pos in ipairs(arvores) do
-
-    local marker = createMarker( pos[1], pos[2], pos[3] - 1, "cylinder", 1, 0, 255, 0, 80)
-
-    setElementData(marker, "laranja:id", id)
-
-    addEventHandler("onMarkerHit", marker,
-        function(player, dim)
-
-            if getElementType(player) ~= "player" or not dim then
-                return
-            end
-
-            if getElementData(player, "Emprego") ~= "Catador" then
-                return
-            end
-
-            notify (player,"Pressione E para colher as laranjas.", "info")
-        end
-    )
-end
-
-addEvent("Laraja:iniciarEmprego", true)
-addEventHandler("Laraja:iniciarEmprego", root,
+addEvent("Laranja:iniciarEmprego", true)
+addEventHandler("Laranja:iniciarEmprego", root,
     function()
-
-        setElementData(client, "Emprego", "Catador")
-
-        notify( client, "Você entrou em serviço.", "success" )
+        setElementData(client, "Emprego", "Coletador")
+        enviarProximaArvore(client)
+        notify(client, "Você entrou em serviço.", "success")
     end
 )
 
-addEvent("Laraja:finalizarEmprego", true)
-addEventHandler("Laraja:finalizarEmprego", root,
+addEvent("Laranja:finalizarEmprego", true)
+addEventHandler("Laranja:finalizarEmprego", root,
     function()
-
         removeElementData(client, "Emprego")
-
-        notify(client,"Você saiu de serviço.", "warning")
+        triggerClientEvent(client, "Laranja:removerRota", client)
+        notify(client, "Você saiu de serviço.", "warning")
     end
 )
 
-local function finalizarColeta(player, id)
-
+function finalizarColeta(player, id)
     if not isElement(player) then
         return
     end
@@ -89,22 +51,31 @@ local function finalizarColeta(player, id)
     setPedAnimation(player)
     setElementFrozen(player, false)
 
-    local total = (getElementData(player, "Laranjas") or 0) + 1
+    local total = (getElementData(player, Config.ItemLaranja) or 0) + 1
+    setElementData(player, Config.ItemLaranja, total)
 
-    setElementData(player, "Laranjas", total)
+    inventory:giveItem(player, Config.ItemLaranja, 1)
 
-    notify( player, "Você coletou uma laranja. Total: "..total, "success")
+    notify(player, "Você coletou uma laranja. Total: " .. total, "success")
 
-    arvoreCooldown[id] = getTickCount() + 300000
+    arvoreCooldown[id] = getTickCount() + Config.CooldownArvore
+    enviarProximaArvore(player)
 end
 
-addEvent("Laraja:coletar", true)
-addEventHandler("Laraja:coletar", root,
-    function(id)
+function enviarProximaArvore(player)
+    local id = math.random(#Config.Arvores)
 
+    triggerClientEvent(player, "Laranja:criarRota", player, id)
+
+
+end
+
+addEvent("Laranja:coletar", true)
+addEventHandler("Laranja:coletar", root,
+    function(id)
         local player = client
 
-        if getElementData(player, "Emprego") ~= "Catador" then
+        if getElementData(player, "Emprego") ~= "Coletador" then
             return
         end
 
@@ -115,23 +86,51 @@ addEventHandler("Laraja:coletar", root,
         local cooldown = arvoreCooldown[id]
 
         if cooldown and cooldown > getTickCount() then
-
             local restante = math.ceil((cooldown - getTickCount()) / 1000)
-
-            notify( player, "Esta árvore está sem frutos. Aguarde "..restante.." segundos.", "error")
-
+            notify(player, "Esta árvore está sem frutos. Aguarde " .. restante .. " segundos.", "error")
+            enviarProximaArvore(player)
             return
         end
 
         coletando[player] = true
 
         setElementFrozen(player, true)
+        setPedAnimation(player, "BOMBER", "BOM_Plant", -1, true, false, false)
 
-        setPedAnimation( player, "BOMBER", "BOM_Plant", -1, true, false, false)
+        notify(player, "Você começou a colher laranjas.", "info")
 
-        notify( player, "Você começou a colher laranjas.", "info")
+        setTimer(finalizarColeta, Config.TempoColeta, 1, player, id)
+    end
+)
 
-        setTimer( finalizarColeta, 5000, 1, player, id)
+addEventHandler("onElementClicked", root,
+    function(button, state, player)
+        if source ~= pedVenda then
+            return
+        end
+
+        if button ~= "left" or state ~= "down" then
+            return
+        end
+
+        local quantidade = inventory:getItem(player, Config.ItemLaranja)
+
+        if not quantidade or quantidade <= 0 then
+            notify(player, "Você não possui laranjas para vender.", "error")
+            return
+        end
+
+        local valorUnitario = math.random(Config.ValorPorLaranja[1], Config.ValorPorLaranja[2])
+        local pagamento = quantidade * valorUnitario
+
+        inventory:takeItem(player, Config.ItemLaranja, quantidade)
+        givePlayerMoney(player, pagamento)
+
+        notify(
+            player,
+            "Você vendeu " .. quantidade .. " laranjas por R$ " .. pagamento .. ".",
+            "success"
+        )
     end
 )
 
@@ -143,8 +142,11 @@ addEventHandler("onPlayerQuit", root,
 
 addEventHandler("onResourceStart", resourceRoot,
     function()
+        for _, player in ipairs(getElementsByType("player")) do
+            removeElementData(player, "Emprego")
+        end
         outputDebugString(
-            "["..getResourceName(getThisResource()).."] carregado com sucesso. qualquer Duvida entre em contato com @pedrodev"
+            "[" .. getResourceName(getThisResource()) .. "] carregado com sucesso. qualquer Duvida entre em contato com @pedrodev"
         )
     end
 )

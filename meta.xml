@@ -1,9 +1,12 @@
 <meta>
     <info name="Emprego Laranja" author="Pedrodev"/>
 
+    <script src="config.lua" type="shared"/>
     <script src="src/server/server.lua" type="server" cache="false"/>
     <script src="src/client/client.lua" type="client" />
-    <file src="src/assets/img/base.png" />
+    <script src="src/util/responsive.lua" type="client" />
+
+    <file src="src/assets/img/logo.png" />
     <file src="src/assets/img/laranja.png" />
     <file src="src/assets/img/retangulo.png" />
 

@@ -1,200 +1,118 @@
-local sx, sy = guiGetScreenSize()
-
-local function respX(v)
-    return v * sx / 1366
-end
-
-local function respY(v)
-    return v * sy / 768
-end
-
-local textures = {
-    fundo = dxCreateTexture("src/assets/img/base.png"),
-    laranja = dxCreateTexture("src/assets/img/laranja.png"),
-    botao = dxCreateTexture("src/assets/img/retangulo.png")
-}
-
-local painel = false
 local trabalhando = false
-local arvores = {}
+local markerAtual
+local blipAtual
 
-local ultimaArvore = nil
-local ultimoAviso = 0
+function PainelLaranja()
+    dxDrawRoundedRectangle( 525, 209, 315, 349, 15, tocolor( 46, 46, 46, 255))
+    dxDrawImage( 633, 216, 100, 37, "src/assets/img/logo.png", 0, 0, 0, tocolor( 255, 255, 255, 255))
 
-local button = {
-    x = respX(530),
-    y = respY(475),
-    w = respX(256),
-    h = respY(56)
-}
+    dxDrawText("COLETADOR DE LARANJA", 565, 286, 235, 24, tocolor(255, 255, 255), 1.5, "bold", "center", "center")
 
-local function isMouseOn(x, y, w, h)
+    dxDrawImage( 618, 343, 129, 84, "src/assets/img/laranja.png", 0, 0, 0, tocolor( 255, 255, 255, 255))
 
-    if not isCursorShowing() then
-        return false
-    end
+     local ButtonText = trabalhando and "Finalizar Emprego" or "Iniciar Emprego"
 
-    local mx, my = getCursorPosition()
+    dxDrawButton("bottonEmprego", 555, 485, 256, 56, {23, 22, 22}, {46, 46, 46}, ButtonText, 200, "default-bold")
 
-    if not mx then
-        return false
-    end
-
-    mx, my = mx * sx, my * sy
-
-    return mx >= x and mx <= x + w and my >= y and my <= y + h
+    
 end
+addEventHandler("onClientClick", root,
+    function(button, state)
+        if not isEventHandlerAdded("onClientRender", root, PainelLaranja) then
+            return
+        end
+        if button == "left" and state == "down" then
+            if isCursorOnElement(555, 485, 256, 56) then
 
-local function renderPainel()
-
-    dxDrawImage( respX(500), respY(209), respX(315), respY(349), textures.fundo)
-
-    dxDrawText("COLETADOR DE LARANJA", respX(500), respY(270), respX(815), respY(310), tocolor(255,255,255), 1.4, "default-bold", "center", "center")
-
-    dxDrawImage( respX(590), respY(340), respX(129), respY(84), textures.laranja)
-
-    dxDrawImage( button.x, button.y, button.w, button.h, textures.botao, 0, 0, 0, isMouseOn(button.x, button.y, button.w, button.h) and tocolor(255,255,255,220) or tocolor(255,255,255,180))
-
-    dxDrawText( trabalhando and "FINALIZAR O TRABALHO" or "COMEÇAR A TRABALHAR", button.x, button.y, button.x + button.w, button.y + button.h, tocolor(255,255,255), 1.2, "default-bold", "center", "center"
-    )
-end
-
-local function abrirPainel()
-
-    if painel then
-        return
-    end
-
-    painel = true
-
-    showCursor(true)
-    addEventHandler("onClientRender", root, renderPainel)
-end
-
-local function fecharPainel()
-
-    if not painel then
-        return
-    end
-
-    painel = false
-
-    showCursor(false)
-    removeEventHandler("onClientRender", root, renderPainel)
-end
-
-addEvent("Laraja:abrirPainel", true)
-addEventHandler("Laraja:abrirPainel", resourceRoot, abrirPainel)
-
-addEvent("Laraja:fecharPainel", true)
-addEventHandler("Laraja:fecharPainel", resourceRoot, fecharPainel)
-
-bindKey("backspace", "down", fecharPainel)
-
-addEventHandler("onClientResourceStart", resourceRoot,
-    function()
-
-        setTimer(function()
-
-            for _, marker in ipairs(getElementsByType("marker")) do
-
-                local id = getElementData(marker, "laranja:id")
-
-                if id then
-                    arvores[id] = marker
+                if trabalhando then
+                    triggerServerEvent("Laranja:finalizarEmprego", localPlayer)
+                    trabalhando = false
+                else
+                    triggerServerEvent("Laranja:iniciarEmprego", localPlayer)
+                    trabalhando = true
                 end
 
+                removeEventHandler("onClientRender", root, PainelLaranja)
+                showCursor(false)
             end
-
-        end, 1000, 1)
-
+        end
     end
 )
 
-addEventHandler("onClientClick", root,
-    function(buttonClick, state)
 
-        if not painel then
-            return
+addEvent("Laranja:abrirPainel", true)
+addEventHandler("Laranja:abrirPainel", root,
+    function(statusEmprego)
+        trabalhando = statusEmprego or false
+
+        if not isEventHandlerAdded("onClientRender", root, PainelLaranja) then
+            addEventHandler("onClientRender", root, PainelLaranja)
+            showCursor(true)
         end
-
-        if buttonClick ~= "left" or state ~= "down" then
-            return
-        end
-
-        if not isMouseOn(button.x, button.y, button.w, button.h) then
-            return
-        end
-
-        trabalhando = not trabalhando
-
-        triggerServerEvent(
-            trabalhando and "Laraja:iniciarEmprego" or "Laraja:finalizarEmprego",
-            localPlayer
-        )
-
-        if trabalhando then
-            fecharPainel()
-        end
-
     end
 )
 
-bindKey("e", "down",
+bindKey("backspace", "down",
     function()
+        if isEventHandlerAdded("onClientRender", root, PainelLaranja) then
+            removeEventHandler("onClientRender", root, PainelLaranja)
+            showCursor(false)
+        end
+    end
+)
 
-        if not trabalhando then
+
+
+local function destruirRota()
+
+    if isElement(markerAtual) then
+        destroyElement(markerAtual)
+        markerAtual = nil
+    end
+
+    if isElement(blipAtual) then
+        destroyElement(blipAtual)
+        blipAtual = nil
+    end
+
+end
+
+addEvent("Laranja:criarRota", true)
+addEventHandler("Laranja:criarRota", root,
+    function(id)
+
+        destruirRota()
+
+        local pos = Config.Arvores[id]
+
+        if not pos then
             return
         end
 
-        local px, py, pz = getElementPosition(localPlayer)
+        markerAtual = exports[Config.Exports.Markers]:createMarker( "marker",  Vector3(pos[1], pos[2], pos[3]), 0)
 
-        for id, marker in pairs(arvores) do
 
-            if isElement(marker) then
 
-                local mx, my, mz = getElementPosition(marker)
+        addEventHandler("onClientMarkerHit", markerAtual,
+            function(hitElement)
 
-                if getDistanceBetweenPoints3D( px, py, pz, mx, my, mz) <= 2 then
-
-                    triggerServerEvent( "Laraja:coletar", localPlayer, id)
+                if hitElement ~= localPlayer then
                     return
                 end
-            end
-        end
 
+                triggerServerEvent(
+                    "Laranja:coletar",
+                    localPlayer,
+                    id
+                )
+
+                destruirRota()
+            end
+        )
     end
 )
 
-setTimer(function()
-
-    if not trabalhando then
-        ultimaArvore = nil
-        return
-    end
-
-    local px, py, pz = getElementPosition(localPlayer)
-
-    for id, marker in pairs(arvores) do
-
-        if isElement(marker) then
-
-            local mx, my, mz = getElementPosition(marker)
-
-            if getDistanceBetweenPoints3D(px, py, pz, mx, my, mz) <= 2 then
-
-                if ultimaArvore ~= id or getTickCount() - ultimoAviso > 5000 then
-
-                    exports["[HS]Notify_System"]:notify("Pressione E para coletar as laranjas.","info")
-
-                    ultimaArvore = id
-                    ultimoAviso = getTickCount()
-                end
-                return
-            end
-        end
-    end
-
-    ultimaArvore = nil
-
-end, 1000, 0)
+addEvent("Laranja:removerRota", true)
+addEventHandler("Laranja:removerRota", root,
+    destruirRota
+)
